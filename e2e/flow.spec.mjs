@@ -154,7 +154,16 @@ test('profile → bucket list → job → generate → edit → update → previ
   await expect(page.getByText('Saved to disk')).toBeVisible()
   await expect(page.locator('.insight-card').first()).toContainText('2/2')
 
+  // Switching theme restyles the live CodeMirror instance without losing its document.
   const markdownEditor = page.locator('.bucket-editor .cm-content')
+  const editorBackground = () => page.locator('.bucket-editor .cm-editor').evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(await editorBackground()).toBe('rgb(255, 255, 255)')
+  await page.getByLabel('Theme').selectOption('dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(editorBackground).toBe('rgb(23, 29, 26)')
+  await expect(markdownEditor).toContainText('Achievements')
+
+
   await markdownEditor.click()
   await page.keyboard.press('Control+End')
   await page.keyboard.type('\n## Initech\n- Unmatched item')
@@ -214,6 +223,10 @@ test('profile → bucket list → job → generate → edit → update → previ
   await expect(page.locator('.pdf-frame')).toBeVisible({ timeout: 120_000 })
   await expect(page.locator('.compile-error')).toHaveCount(0)
   await expect(page.getByText('Generated', { exact: true })).toBeVisible()
+  // The PDF page stays print-white while the surrounding preview follows the dark theme.
+  await expect
+    .poll(() => page.locator('.pdf-frame').evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe('rgb(255, 255, 255)')
 
   // Downloads
   const [texDownload] = await Promise.all([

@@ -5,6 +5,20 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1f4d46" />
+    <script>
+      // Apply the resolved theme before first paint; keep the key in sync with src/theme.ts.
+      (() => {
+        let preference = 'system'
+        try {
+          const stored = localStorage.getItem('career-desk.theme')
+          if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored
+        } catch {}
+        const dark =
+          preference === 'dark' ||
+          (preference === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      })()
+    </script>
     <title>Career Desk</title>
   </head>
   <body>

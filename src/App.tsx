@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AiStatusPill } from './components/AiStatus'
+import { ThemeSelect } from './components/ThemeSelect'
 import { JobDetailPage } from './pages/JobDetailPage'
 import { JobsPage } from './pages/JobsPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -163,7 +164,10 @@ function Shell() {
               CV Editor
             </a>
           </nav>
-          <AiStatusPill />
+          <div className="topbar-tools">
+            <ThemeSelect />
+            <AiStatusPill />
+          </div>
         </div>
       </header>
       <main className={isEditor ? 'main main-editor' : 'main'}>

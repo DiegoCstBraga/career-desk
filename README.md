@@ -12,6 +12,7 @@ A local-first browser app for turning your real work achievements into job-speci
 - **Update CV** — the same flow also includes the current structured CV and shows a before/after diff. Applying replaces hand-edited `.tex` only after confirmation.
 - **LaTeX editor + preview** — CodeMirror 6 with LaTeX highlighting; the `.tex` is editable and saved automatically to this browser. A WASM TeX engine compiles it locally to a PDF shown beside the source. `.tex` and PDF can be downloaded.
 - **One CV per job**, deleting a job deletes its CV after confirmation.
+- **Dark mode** — follows the OS by default; the topbar Theme picker offers System, Light, and Dark and remembers the choice in this browser. The CV preview stays print-white.
 
 ## Requirements
 
@@ -68,7 +69,7 @@ First-time flow:
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | `tsc -b` |
 | `npm run lint` | oxlint |
-| `npm test` | Vitest unit tests (37 tests) |
+| `npm test` | Vitest unit tests (39 tests) |
 | `npm run test:e2e` | Playwright browser tests (uses installed Chrome) |
 
 E2E tests run the real app with the **real WASM TeX compiler**, but replace the on-device AI with a deterministic fake and replace the native file picker with a real OPFS-backed file handle. That keeps the storage/caching/compile paths real while making the flow reproducible in CI. The second test runs without doubles and asserts the unavailable-AI state is shown honestly. The LinkedIn import test uses a real PDF fixture with the real PDF.js worker and no AI doubles.
