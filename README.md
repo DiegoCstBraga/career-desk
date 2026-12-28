@@ -5,6 +5,7 @@ A local-first browser app for turning your real work achievements into job-speci
 ## What works
 
 - **Profile** — one master record for contact details, links, skills, work history, and education. Every CV resolves its facts from here.
+- **Import LinkedIn PDF** — reads a LinkedIn “Save to PDF” profile export in the browser and fills empty Profile fields and missing entries. Existing values and entry IDs are kept, and nothing is saved until **Save profile**.
 - **Bucket list** — edit a plain `achievements.md` on disk. `## Company` headings group top-level bullets; matched companies become citable AI sources. Save checks for external disk changes first.
 - **Job board** — save a vacancy URL and paste its description. Nothing is fetched from the URL. URLs, JD, and job metadata stay in IndexedDB.
 - **Generate CV** — Chrome's on-device AI proposes a structured CV (summary, skills, grounded experience bullets) from the Profile, matched achievements, and JD. You review it before anything is saved.
@@ -18,7 +19,7 @@ A local-first browser app for turning your real work achievements into job-speci
 - **Built-in AI** requires a supported Chrome version/device with the Prompt API available; the on-device model downloads on first use. Without it, Generate/Update are disabled but everything else still works.
 - A secure context (`http://localhost` or HTTPS) for File System Access, IndexedDB, and the Prompt API.
 - Network access on the **first LaTeX compile** to fetch the Siglum TeX runtime and packages. Compilation itself runs in your browser; later loads use the engine's caches.
-- Node 22.12+ for development (Node 24 recommended; Vitest 5 requires it).
+- Node 22.13+ for development (Node 24 recommended).
 
 ## Run it
 
@@ -67,16 +68,17 @@ First-time flow:
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | `tsc -b` |
 | `npm run lint` | oxlint |
-| `npm test` | Vitest unit tests (30 tests) |
+| `npm test` | Vitest unit tests (37 tests) |
 | `npm run test:e2e` | Playwright browser tests (uses installed Chrome) |
 
-E2E tests run the real app with the **real WASM TeX compiler**, but replace the on-device AI with a deterministic fake and replace the native file picker with a real OPFS-backed file handle. That keeps the storage/caching/compile paths real while making the flow reproducible in CI. The second test runs without doubles and asserts the unavailable-AI state is shown honestly.
+E2E tests run the real app with the **real WASM TeX compiler**, but replace the on-device AI with a deterministic fake and replace the native file picker with a real OPFS-backed file handle. That keeps the storage/caching/compile paths real while making the flow reproducible in CI. The second test runs without doubles and asserts the unavailable-AI state is shown honestly. The LinkedIn import test uses a real PDF fixture with the real PDF.js worker and no AI doubles.
 
 ## Data and privacy
 
 - Profile, Jobs, CVs, and app metadata live in IndexedDB named `career-desk`.
 - The bucket list stays in your chosen `.md` file; only its handle and a snapshot string are kept in IndexedDB, plus a same-tab draft in `sessionStorage` so switching tabs does not lose unsaved Markdown.
 - No application backend, accounts, analytics, or remote AI calls exist.
+- LinkedIn PDF import runs locally with the bundled PDF.js worker. PDFs are not uploaded or stored; only values you choose to save through the Profile form reach IndexedDB.
 - The LaTeX runtime and packages are fetched from Siglum's public runtime service (or self-hosted later) on first compile; document content is compiled locally in a Web Worker.
 - **Clearing site data loses Profile, Jobs, and CVs.** The `.md` file survives on disk. JSON backup/export is not in this MVP; download individual `.tex`/PDF files to keep them.
 
@@ -118,6 +120,7 @@ src/
   types.ts                Profile, Job, CV, Proposal, AI types
   lib/
     ai.ts                 Prompt API adapter, prompt, schema, validation
+    linkedinPdf.ts        LinkedIn PDF extraction, parsing, and merge into Profile
     bucketList.ts         Markdown parser, company matching, template
     bucketFile.ts         File System Access, draft, conflict helpers
     compiler.ts           Siglum compiler wrapper
@@ -126,6 +129,7 @@ src/
   components/             CodeEditor, JobForm, ReviewModal, AI status
   pages/                  Profile, BucketList, Jobs, JobDetail, Editor
 e2e/flow.spec.mjs         Playwright end-to-end flows
+e2e/linkedin-import.spec.mjs  LinkedIn PDF import end-to-end flow
 docs/glossary.md          Domain language
 docs/adr/                 Architecture decisions 0001-0006
 ```
@@ -135,7 +139,7 @@ docs/adr/                 Architecture decisions 0001-0006
 - URL scraping/extension: the JD is pasted manually.
 - Cloud AI fallback, accounts, sync, and JSON backup are out of scope.
 - No multiple CVs per job, version history, partial proposal acceptance, or undo after applying.
-- No importing an existing CV or editing the template; manual `.tex` changes are final unless overwritten with confirmation.
+- LinkedIn PDF import handles the English LinkedIn “Save to PDF” layout only. Import is additive: it fills blank fields and adds missing links, skills, roles, and education but never overwrites existing values. LinkedIn certifications, spoken languages, and role descriptions are not imported because Profile has no fields for them. Other CV formats and the LaTeX template editor are out of scope; manual `.tex` changes are final unless overwritten with confirmation.
 - No real-device mobile layout verification; the app targets desktop Chromium.
 - Long JDs or achievement files may exceed the on-device context window; the app reports this rather than chunking.
 - SwiftLaTeX-style full TeX Live coverage is not guaranteed; the fixed template relies on common packages.

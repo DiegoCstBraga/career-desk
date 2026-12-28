@@ -1,7 +1,23 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { newId } from '../lib/id'
+import { mergeImportedProfile, readLinkedInPdf, type ImportMergeResult } from '../lib/linkedinPdf'
 import { useApp } from '../appContext'
 import type { EducationEntry, LinkItem, Profile, WorkEntry } from '../types'
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`
+}
+
+function importSummary(fileName: string, result: ImportMergeResult): string {
+  const parts: string[] = []
+  if (result.filled > 0) parts.push(`filled ${plural(result.filled, 'blank field')}`)
+  if (result.addedLinks > 0) parts.push(`added ${plural(result.addedLinks, 'link')}`)
+  if (result.addedSkills > 0) parts.push(`added ${plural(result.addedSkills, 'skill')}`)
+  if (result.addedWork > 0) parts.push(`added ${plural(result.addedWork, 'role')}`)
+  if (result.addedEducation > 0) parts.push(`added ${plural(result.addedEducation, 'education entry', 'education entries')}`)
+  if (parts.length === 0) return `Nothing new to add from ${fileName}. Existing profile values were kept.`
+  return `Imported ${fileName}: ${parts.join(', ')}. Existing values were kept.`
+}
 
 function Field({
   label,
@@ -44,11 +60,19 @@ export function ProfilePage() {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importNotice, setImportNotice] = useState<{ tone: 'ok' | 'info' | 'error'; text: string } | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const draftRef = useRef(draft)
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
 
   function touch() {
     setDirty(true)
     setSaved(false)
     setError(null)
+    setImportNotice(null)
   }
 
   function update(patch: Partial<Profile>) {
@@ -128,10 +152,43 @@ export function ProfilePage() {
     touch()
   }
 
+  async function handleImport(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setImporting(true)
+    setError(null)
+    setImportNotice(null)
+    try {
+      const imported = await readLinkedInPdf(file)
+      const result = mergeImportedProfile(draftRef.current, imported)
+      const changed = result.filled + result.addedLinks + result.addedSkills + result.addedWork + result.addedEducation > 0
+      if (changed) {
+        setDraft(result.profile)
+        setSkillsText(result.profile.skills.join(', '))
+        setDirty(true)
+        setSaved(false)
+      }
+      const skipped = imported.skipped.length > 0 ? ` Not imported: ${imported.skipped.join(', ')}.` : ''
+      setImportNotice({
+        tone: changed ? 'ok' : 'info',
+        text: `${importSummary(file.name, result)}${skipped}${changed ? ' Review the form, then click Save profile.' : ''}`,
+      })
+    } catch (importError) {
+      setImportNotice({
+        tone: 'error',
+        text: importError instanceof Error ? importError.message : 'Could not import that PDF.',
+      })
+    } finally {
+      setImporting(false)
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
     setError(null)
+    setImportNotice(null)
     const next: Profile = {
       ...draft,
       skills: parseSkillsInput(skillsText),
@@ -160,10 +217,36 @@ export function ProfilePage() {
             Enter these details once. Every CV pulls its contact details, employers, dates, and education from here.
           </p>
         </div>
-        <button className="btn btn-primary" type="submit" form="profile-form" disabled={!dirty || saving}>
-          {saving ? 'Saving...' : dirty ? 'Save profile' : saved ? 'Saved' : 'Save profile'}
-        </button>
+        <div className="button-row">
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing || saving}
+          >
+            {importing ? 'Reading PDF...' : 'Import LinkedIn PDF'}
+          </button>
+          <button className="btn btn-primary" type="submit" form="profile-form" disabled={!dirty || saving || importing}>
+            {saving ? 'Saving...' : dirty ? 'Save profile' : saved ? 'Saved' : 'Save profile'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            hidden
+            onChange={(event) => void handleImport(event)}
+          />
+        </div>
       </header>
+
+      {importNotice ? (
+        <div
+          className={`notice notice-${importNotice.tone}`}
+          role={importNotice.tone === 'error' ? 'alert' : 'status'}
+        >
+          {importNotice.text}
+        </div>
+      ) : null}
 
       {error ? (
         <div className="notice notice-error" role="alert">
@@ -447,7 +530,7 @@ export function ProfilePage() {
           <span className="muted">
             {dirty ? 'You have unsaved changes.' : saved ? 'Profile saved.' : 'Changes are saved when you click Save profile.'}
           </span>
-          <button className="btn btn-primary" type="submit" disabled={!dirty || saving}>
+          <button className="btn btn-primary" type="submit" disabled={!dirty || saving || importing}>
             {saving ? 'Saving...' : 'Save profile'}
           </button>
         </div>
